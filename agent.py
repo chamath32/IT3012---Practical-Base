@@ -1,6 +1,7 @@
 # agent.py
 from collections import deque
 import heapq
+import math
 
 class GreedyGridAgent:
     """A simple agent that tries to move around systematically to clear the grid."""
@@ -74,6 +75,16 @@ class SearchAgent:
             if 0 <= nx < width and 0 <= ny < height and (nx, ny) not in walls:
                 yield action, (nx, ny)
 
+    def manhattan_distance(self, pos, goal):
+        x1, y1 = pos
+        x2, y2 = goal
+        return abs(x1 - x2) + abs(y1 - y2)
+
+    def euclidean_distance(self, pos, goal):
+        x1, y1 = pos
+        x2, y2 = goal
+        return math.sqrt((x1 - x2) ** 2 + (y1 - y2) ** 2)
+
     def bfs_search(self, start_pos, goal_pos, walls, grid_size):
         walls = set(walls)
         frontier = deque([(start_pos, [])])
@@ -87,6 +98,8 @@ class SearchAgent:
                     reached.add(nxt)
                     frontier.append((nxt, path + [action]))
         return None
+
+    
 
     def dfs_search(self, start_pos, goal_pos, walls, grid_size):
         walls = set(walls)
@@ -121,6 +134,36 @@ class SearchAgent:
                     heapq.heappush(frontier, (new_cost, counter, nxt, path + [action]))
         return None
 
+    def astar_search(self, start_pos, goal_pos, walls, grid_size, heuristic_type='manhattan'):
+        walls = set(walls)
+        heuristic_fn = self.manhattan_distance if heuristic_type == 'manhattan' else self.euclidean_distance
+
+        counter = 0
+        g0 = 0
+        h0 = heuristic_fn(start_pos, goal_pos)
+        f0 = g0 + h0
+        frontier = [(f0, g0, start_pos, [])]
+        reached_states = set()
+
+        while frontier:
+            f_cost, g_cost, current_pos, path_taken = heapq.heappop(frontier)
+
+            if current_pos == goal_pos:
+                return path_taken
+
+            if current_pos in reached_states:
+                continue
+            reached_states.add(current_pos)
+
+            for action, nxt in self._neighbors(current_pos, walls, grid_size):
+                if nxt not in reached_states:
+                    g_new = g_cost + 1
+                    h_new = heuristic_fn(nxt, goal_pos)
+                    f_new = g_new + h_new
+                    counter += 1
+                    heapq.heappush(frontier, (f_new, g_new, nxt, path_taken + [action]))
+        return None
+
     def sense_and_act(self, percept: dict) -> str:
         if not self.plan:
             walls = percept.get('walls', [])
@@ -134,8 +177,13 @@ class SearchAgent:
                 path = self.bfs_search(self.pos, goal, walls, grid_size)
             elif self.active_algo == 'DFS':
                 path = self.dfs_search(self.pos, goal, walls, grid_size)
-            else:
+            elif self.active_algo == 'UCS':
                 path = self.ucs_search(self.pos, goal, walls, grid_size)
+            elif self.active_algo == 'AStar':
+                path = self.astar_search(self.pos, goal, walls, grid_size)
+            else:
+                path = self.bfs_search(self.pos, goal, walls, grid_size)
+
             self.plan = path if path else []
 
         if not self.plan:
@@ -144,3 +192,9 @@ class SearchAgent:
         dx, dy = self.DIRECTIONS[action]
         self.pos = (self.pos[0] + dx, self.pos[1] + dy)
         return action
+
+
+if __name__ == "__main__":
+    sa = SearchAgent()
+    print(sa.manhattan_distance((0, 0), (3, 4)))   # should print 7
+    print(sa.euclidean_distance((0, 0), (3, 4)))   # should print 5.0
